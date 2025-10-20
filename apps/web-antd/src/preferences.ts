@@ -14,4 +14,7 @@ export const overridesPreferences = defineOverridesPreferences({
   logo: {
     source: '/logo.svg',
   },
+  theme: {
+    mode: 'light', // 设置默认主题为浅色模式
+  },
 });
