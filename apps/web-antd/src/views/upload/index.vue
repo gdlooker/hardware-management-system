@@ -47,7 +47,7 @@
           <template v-else-if="column.key === 'action'">
             <a-space>
               <a-button
-                v-if="record.status === 1"
+                v-if="record.status !== 3"
                 type="link"
                 size="small"
                 @click="handleDownload(record)"
@@ -55,7 +55,7 @@
                 下载
               </a-button>
               <a-button
-                v-if="record.status === 1"
+                v-if="record.status !== 3"
                 type="link"
                 size="small"
                 @click="handleViewDetails(record)"
