@@ -1,80 +1,23 @@
-<template>
-  <div class="device-management">
-    <div class="search-form mb-4">
-      <a-card title="设备查询">
-        <a-form layout="inline" :model="searchForm">
-          <a-form-item label="设备ID">
-            <a-input v-model:value="searchForm.id" placeholder="请输入设备ID" />
-          </a-form-item>
-          <a-form-item label="设备名称">
-            <a-input v-model:value="searchForm.name" placeholder="请输入设备名称" />
-          </a-form-item>
-          <a-form-item label="在线状态">
-            <a-select v-model:value="searchForm.online" style="width: 120px" placeholder="全部">
-              <a-select-option :value="undefined">全部</a-select-option>
-              <a-select-option :value="1">在线</a-select-option>
-              <a-select-option :value="2">离线</a-select-option>
-            </a-select>
-          </a-form-item>
-          <a-form-item>
-            <a-button type="primary" @click="handleSearch">查询</a-button>
-            <a-button style="margin-left: 8px" @click="handleReset">重置</a-button>
-          </a-form-item>
-        </a-form>
-      </a-card>
-    </div>
-
-    <a-card title="设备列表">
-      <a-table
-        :columns="columns"
-        :data-source="deviceList"
-        :loading="loading"
-        :pagination="pagination"
-        @change="handleTableChange"
-        row-key="id"
-      >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'online'">
-            <a-tag :color="record.update_time && isOnline(record.update_time) ? 'green' : 'red'">
-              {{ record.update_time && isOnline(record.update_time) ? '在线' : '离线' }}
-            </a-tag>
-          </template>
-          <template v-else-if="column.key === 'upload'">
-            <a-tag :color="record.upload === 5 ? 'red' : 'green'">
-              {{ record.upload === 5 ? '已禁用' : '正常' }}
-            </a-tag>
-          </template>
-          <template v-else-if="column.key === 'online_time'">
-            {{ formatDateTime(record.online_time) }}
-          </template>
-          <template v-else-if="column.key === 'update_time'">
-            {{ formatDateTime(record.update_time) }}
-          </template>
-          <template v-else-if="column.key === 'create_time'">
-            {{ formatDateTime(record.create_time) }}
-          </template>
-          <template v-else-if="column.key === 'action'">
-            <a-space>
-              <a-button
-                type="link"
-                size="small"
-                @click="handleToggleUpload(record)"
-              >
-                {{ record.upload === 5 ? '启用上传' : '禁用上传' }}
-              </a-button>
-            </a-space>
-          </template>
-        </template>
-      </a-table>
-    </a-card>
-  </div>
-</template>
-
 <script setup lang="ts">
-import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
-import { Card, Form, FormItem, Input, Select, SelectOption, Button, Table, Tag, Space, message } from 'ant-design-vue';
-import { findDeviceApi, setDeviceApi } from '#/api/device';
 import type { Device } from '#/api/device';
+
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+
+import {
+  Button,
+  Card,
+  Form,
+  FormItem,
+  Input,
+  message,
+  Select,
+  SelectOption,
+  Space,
+  Table,
+  Tag,
+} from 'ant-design-vue';
+
+import { findDeviceApi, getDownload, setDeviceApi } from '#/api/device';
 import { formatDateTime } from '#/utils/dateFormat';
 
 // 注册组件
@@ -151,11 +94,52 @@ const columns = [
 
 // 判断设备是否在线（5分钟内有心跳视为在线）
 const isOnline = (updateTime: string) => {
-  const now = new Date().getTime();
+  const now = Date.now();
   const lastUpdate = new Date(updateTime).getTime();
   return now - lastUpdate < 5 * 60 * 1000;
 };
 
+// 处理下载：调用 getDownload，拼接 window.origin + response.file_url 并触发下载
+const handleDownload = async (record: any) => {
+  try {
+    loading.value = true;
+    const params = {
+      id: '',
+      device_id: record.id,
+      type: 1,
+    };
+
+    const response = await getDownload(params);
+
+    if (!response || !response.file_url) {
+      message.error('未找到下载地址');
+      return;
+    }
+
+    // 如果返回的是完整 URL（以 http/https 开头），直接使用；否则拼接当前 origin
+    const fileUrl = /^https?:\/\//.test(response.file_url)
+      ? response.file_url
+      : `${window.location.origin}${response.file_url}`;
+    // console.log(`url${fileUrl}`); // eslint-disable-line no-console
+    // 触发下载：尝试通过打console.log();开新窗口，如果需要强制下载则创建 a 标签
+    const a = document.createElement('a');
+    a.href = fileUrl;
+    // 尝试推断文件名（若后端返回带文件名的 url），否则浏览器将根据响应头处理
+    const parts = fileUrl.split('/');
+    a.download = parts[parts.length - 1] || '';
+    a.target = '_blank';
+    document.body.append(a);
+    a.click();
+    a.remove();
+
+    message.success('开始下载');
+  } catch (error) {
+    console.error('下载失败:', error);
+    message.error('下载失败');
+  } finally {
+    loading.value = false;
+  }
+};
 // 查询设备列表
 const fetchDeviceList = async (silent = false) => {
   // 静默刷新时不显示 loading
@@ -219,7 +203,7 @@ const handleTableChange = (pag: any) => {
 };
 
 // 切换上传功能状态
-const handleToggleUpload = async (record: Device) => {
+const handleToggleUpload = async (record: any) => {
   try {
     const newUploadStatus = record.upload === 5 ? 0 : 5;
     await setDeviceApi({
@@ -228,7 +212,7 @@ const handleToggleUpload = async (record: Device) => {
     });
     message.success('操作成功');
     fetchDeviceList();
-  } catch (error) {
+  } catch {
     message.error('操作失败');
   }
 };
@@ -243,7 +227,7 @@ const startAutoRefresh = () => {
   // 每10秒静默刷新一次设备列表
   refreshTimer = setInterval(() => {
     fetchDeviceList(true); // 传入 true 表示静默刷新
-  }, 10000);
+  }, 10_000);
 };
 
 // 停止定时刷新
@@ -266,6 +250,100 @@ onBeforeUnmount(() => {
 });
 </script>
 
+<template>
+  <div class="device-management">
+    <div class="search-form mb-4">
+      <ACard title="设备查询">
+        <AForm layout="inline" :model="searchForm">
+          <AFormItem label="设备ID">
+            <AInput v-model:value="searchForm.id" placeholder="请输入设备ID" />
+          </AFormItem>
+          <AFormItem label="设备名称">
+            <AInput
+              v-model:value="searchForm.name"
+              placeholder="请输入设备名称"
+            />
+          </AFormItem>
+          <AFormItem label="在线状态">
+            <ASelect
+              v-model:value="searchForm.online"
+              style="width: 120px"
+              placeholder="全部"
+            >
+              <ASelectOption :value="undefined">全部</ASelectOption>
+              <ASelectOption :value="1">在线</ASelectOption>
+              <ASelectOption :value="2">离线</ASelectOption>
+            </ASelect>
+          </AFormItem>
+          <AFormItem>
+            <AButton type="primary" @click="handleSearch">查询</AButton>
+            <AButton style="margin-left: 8px" @click="handleReset">
+              重置
+            </AButton>
+          </AFormItem>
+        </AForm>
+      </ACard>
+    </div>
+
+    <ACard title="设备列表">
+      <ATable
+        :columns="columns"
+        :data-source="deviceList"
+        :loading="loading"
+        :pagination="pagination"
+        @change="handleTableChange"
+        row-key="id"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'online'">
+            <ATag
+              :color="
+                record.update_time && isOnline(record.update_time)
+                  ? 'green'
+                  : 'red'
+              "
+            >
+              {{
+                record.update_time && isOnline(record.update_time)
+                  ? '在线'
+                  : '离线'
+              }}
+            </ATag>
+          </template>
+          <template v-else-if="column.key === 'upload'">
+            <ATag :color="record.upload === 5 ? 'red' : 'green'">
+              {{ record.upload === 5 ? '已禁用' : '正常' }}
+            </ATag>
+          </template>
+          <template v-else-if="column.key === 'online_time'">
+            {{ formatDateTime(record.online_time) }}
+          </template>
+          <template v-else-if="column.key === 'update_time'">
+            {{ formatDateTime(record.update_time) }}
+          </template>
+          <template v-else-if="column.key === 'create_time'">
+            {{ formatDateTime(record.create_time) }}
+          </template>
+          <template v-else-if="column.key === 'action'">
+            <ASpace>
+              <AButton
+                type="link"
+                size="small"
+                @click="handleToggleUpload(record)"
+              >
+                {{ record.upload === 5 ? '启用上传' : '禁用上传' }}
+              </AButton>
+              <AButton type="link" size="small" @click="handleDownload(record)">
+                下载
+              </AButton>
+            </ASpace>
+          </template>
+        </template>
+      </ATable>
+    </ACard>
+  </div>
+</template>
+
 <style scoped>
 .device-management {
   padding: 16px;
@@ -282,6 +360,6 @@ onBeforeUnmount(() => {
 
 /* 表格行悬停效果 */
 :deep(.ant-table-tbody > tr:hover) {
-  background-color: rgba(0, 0, 0, 0.02);
+  background-color: rgb(0 0 0 / 2%);
 }
 </style>
