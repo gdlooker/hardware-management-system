@@ -17,7 +17,12 @@ import {
   Tag,
 } from 'ant-design-vue';
 
-import { findDeviceApi, getDownload, setDeviceApi } from '#/api/device';
+import {
+  clearDevice,
+  findDeviceApi,
+  getDownload,
+  setDeviceApi,
+} from '#/api/device';
 import { formatDateTime } from '#/utils/dateFormat';
 
 // 注册组件
@@ -99,6 +104,18 @@ const isOnline = (updateTime: string) => {
   return now - lastUpdate < 5 * 60 * 1000;
 };
 
+const handleClearDevice = async (record: any) => {
+  try {
+    loading.value = true;
+    await clearDevice(record.id);
+    // console.log("response",response);
+  } catch (error) {
+    console.error('清空数据失败:', error);
+    message.error('清空数据失败');
+  } finally {
+    loading.value = false;
+  }
+};
 // 处理下载：调用 getDownload，拼接 window.origin + response.file_url 并触发下载
 const handleDownload = async (record: any) => {
   try {
@@ -335,6 +352,13 @@ onBeforeUnmount(() => {
               </AButton>
               <AButton type="link" size="small" @click="handleDownload(record)">
                 下载
+              </AButton>
+              <AButton
+                type="link"
+                size="small"
+                @click="handleClearDevice(record)"
+              >
+                清空设备
               </AButton>
             </ASpace>
           </template>

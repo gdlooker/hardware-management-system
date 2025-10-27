@@ -65,6 +65,17 @@ export async function getDownload(
 }
 
 /**
+ * 获取下载地址
+ */
+export async function clearDevice(id: string): Promise<string> {
+  return requestClient.get('/v2/clearDeviceData', {
+    params: {
+      device_id: id,
+    },
+  });
+}
+
+/**
  * 修改设备信息
  */
 export async function setDeviceApi(
